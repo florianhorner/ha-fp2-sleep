@@ -103,6 +103,7 @@ Run the additional security checks when their tools are available:
 
 ```bash
 pip-audit -r aqara_fp2_sleep/requirements.txt --progress-spinner off
+python3 tests/test_gitleaks_config.py
 gitleaks dir --no-banner --redact --verbose .
 ```
 
@@ -112,7 +113,7 @@ version matching the `GITLEAKS_VERSION` pin in `scripts/validate_repository.py`
 `[[allowlists]]` array form, which older builds silently ignore rather than
 reject — they drop every exception and report the public Aqara `appid`/`appkey`
 constants as leaks. Scanning an absolute path instead of `.` likewise breaks
-the repository-relative `.gstack/` path exclusion.
+the repository-relative poller and `.gstack/` path checks.
 
 CI also runs a Docker build with the add-on directory as the build context:
 

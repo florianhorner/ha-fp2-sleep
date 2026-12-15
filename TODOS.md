@@ -386,11 +386,10 @@ rather than here, since these are open gaps in a public repository.
 
 ### Extend comment-stripped matching to the remaining content-checked CI steps
 
-**What:** `shell_command_lines()` is applied to two steps (`Check whitespace`,
-`Self-test repo config detects and excludes correctly`). The remaining
-content-checked steps still match against the raw `run:` body, so their
-assertions are weaker than the two hardened ones. Extend the same
-comment-stripped, line-structural matching to the rest.
+**What:** Extend `shell_command_lines()` checks to the remaining CI steps that
+still match raw `run:` text. `Check whitespace`, `Self-test repo config detects
+and excludes correctly` and `Scan current tree for secrets` already check
+command lines after stripping comments.
 
 Related, lower severity: `shell_command_lines()` has no notion of shell quoting
 or block context, so it should eventually be a real shell-aware parse rather
@@ -398,9 +397,8 @@ than a third string heuristic. The exact-line matching on `Check whitespace` is
 also brittle against legitimate reformats (brace-syntax variables, a trailing
 inline comment, or a semicolon-joined one-liner all fail).
 
-**Why:** The two hardened steps were the ones whose weakness was demonstrated.
-Extending the treatment is mechanical but touches several call sites and their
-error messages, and each needs a matching `expect_fail` mutation.
+**Why:** A commented-out command can satisfy a raw substring check. Each
+remaining step needs a matching `expect_fail` mutation.
 
 **Effort:** M
 **Priority:** P2

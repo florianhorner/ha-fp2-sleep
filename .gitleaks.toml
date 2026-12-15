@@ -14,19 +14,41 @@
 # which default to blank and are stored by Supervisor, never in this repo. The
 # same public constants ship in the upstream sdavides/AqaraPOST project.
 #
-# We keep every default gitleaks rule active (useDefault = true) and allowlist
-# ONLY the appid/appkey constant lines, so a real leaked secret anywhere else
-# still blocks the commit.
+# A poller constant must match both the repository-relative path and a full
+# source line. Review any new regional values before updating this list.
 
 [extend]
 useDefault = true
 
+# The generic key detector alone does not cover app IDs. Match assignments
+# of the same form as the regional constants in any source file.
+[[rules]]
+id = "app-credential"
+description = "App identifier or key"
+regex = '''(?i)"(?:appid|appkey)"\s*:\s*"([a-z0-9]{16,})"'''
+secretGroup = 1
+
+# Target the detectors explicitly. A global paths entry can skip the entire
+# file before the scanner checks individual lines.
 [[allowlists]]
-description = "Aqara public app constants (appid/appkey), not user secrets"
+targetRules = ["app-credential", "generic-api-key"]
+description = "Aqara public app constants in the poller"
+condition = "AND"
+paths = ['''^aqara_fp2_sleep/aqara_fp2_sleep_poller\.py$''']
+regexTarget = "line"
+# The scanner includes a leading newline on lines after the first.
+regexes = [
+  '''^\n?        "appid": "(?:94549908487478b220992a70|7be1984f0556276133336839)",\r?$''',
+  '''^\n?        "appkey": "(?:euGhPe2rcmxwculATNj45eEtnd50zp0I|Jddz01kIORDYrBzqGYgpUXKBnIHfW8E3)",\r?$''',
+]
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Video validator fixture labels and profile lookups"
+condition = "AND"
+paths = ['''^videos/(?:validate-gif-batch|quiet_proof_loops|build-gif-deliverables)\.py$''']
 regexTarget = "line"
 regexes = [
-  '''"appid":\s*"[A-Za-z0-9]+"''',
-  '''"appkey":\s*"[A-Za-z0-9]+"''',
   # Quiet Proof Loops validator self-tests: identifiers ending in "key"
   # next to short lowercase phrase literals trip generic-api-key. These
   # shapes cannot hold a real credential.

@@ -119,12 +119,12 @@ would run as several commands. It also:
   bool/int while GitHub Actions still executes them, which would skip every
   run-step check.
 
-Two steps are matched against executed command lines with comments stripped, so
-a script that only mentions the required text in a `#` comment fails: `Check
-whitespace` and `Self-test repo config detects and excludes correctly`. The
-latter also has its control order checked, because a scan hoisted above its own
-planted input proves nothing. Other content-checked steps are matched against
-the raw body, which is a weaker assertion; strengthening them is tracked work.
+The validator strips full-line comments before checking three scripts.
+`Check whitespace` requires both diff commands. `Self-test repo config detects
+and excludes correctly` checks that each control is in place before its scan.
+`Scan current tree for secrets` requires the poller test followed by the tree
+scan. Some other checks still match raw script text. The remaining work is
+tracked in [TODOs](../TODOS.md#extend-comment-stripped-matching-to-the-remaining-content-checked-ci-steps).
 
 Coverage is deliberately incomplete in known ways. It does not enforce CI gate
 order; it accepts additional SHA-pinned `uses:` steps without inspecting their
@@ -192,21 +192,24 @@ The repository uses several independent layers:
   `.impeccable/hook.cache.json` are ignored and excluded from authored-text
   scanning. Prospective-path validation runs first and rejects either file if
   force-added; ignoring them does not authorize tracking them.
-- Gitleaks keeps its default rules enabled. Repository-wide line-shape
-  allowlists cover Aqara `appid` and `appkey` assignments plus constrained
-  validator-test literals; these exceptions are not path-scoped. A separate
-  path allowlist covers generated `.gstack/**.{log,jsonl,json}` files.
-  Arbitrary `.env`, `.pem`, `.key`, and `.txt` files under `.gstack/` remain
-  scannable.
+- Gitleaks keeps its default rules and checks quoted app ID and key
+  assignments. Only exact public constant lines in
+  `aqara_fp2_sleep/aqara_fp2_sleep_poller.py` qualify for the Aqara exception.
+  The exception applies to the app and generic key detectors. Scoping by
+  detector keeps the scanner from skipping the entire file. The video
+  validators have their own path and line checks.
+- A separate path allowlist covers generated `.gstack/**.{log,jsonl,json}`
+  files. Arbitrary `.env`, `.pem`, `.key`, and `.txt` files under `.gstack/`
+  remain scannable.
 - CI first proves the default scanner detects a planted `api_key`. A second
   control loads the repository config and proves that the same shape fails in
   a normal path while the named generated `.gstack` JSON file is excluded.
-  These controls do not exercise the repository-wide `appid` and `appkey`
-  line-shape exceptions.
+  The security job then runs `python3 tests/test_gitleaks_config.py`. It
+  checks all regional constants, altered values, extra text on either side
+  and assignments in a different path.
 - `gitleaks dir` scans the current tree, not Git history, and does not rely on
-  `.gitignore`. Run it from the repository root with `.` as the target: the
-  `.gstack/` path allowlist is anchored to repository-relative paths, so
-  scanning an absolute path silently stops excluding generated state.
+  `.gitignore`. Run it from the repository root with `.` as the target so
+  the repository-relative paths match the poller and generated state.
 - Local Gitleaks must match the pinned `GITLEAKS_VERSION`. `.gitleaks.toml`
   uses the top-level `[[allowlists]]` array form, and older builds ignore
   unknown config keys instead of failing, which drops every exception and

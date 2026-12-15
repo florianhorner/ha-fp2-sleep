@@ -28,5 +28,6 @@ If a check was not run, explain why and what risk remains.
 - [ ] card: `node tests/sleepradar-card.test.js`
 - [ ] shell: `bash -n aqara_fp2_sleep/run.sh`
 - [ ] dependency audit: `pip-audit -r aqara_fp2_sleep/requirements.txt --progress-spinner off`
+- [ ] Check poller exceptions with `python3 tests/test_gitleaks_config.py`
 - [ ] secret scan: `gitleaks dir --no-banner --redact --verbose .`
 - [ ] docker: `docker build --build-arg BUILD_VERSION=ci aqara_fp2_sleep`
