@@ -188,6 +188,11 @@ CONDUCTOR_GATES = (
         "test validator command-line behavior",
     ),
     (
+        ".venv/bin/python tests/test_ha_app_docs_lint.py",
+        "Test docs lint action",
+        "test docs lint argument handling and workspace boundaries",
+    ),
+    (
         ".venv/bin/python tests/test_runtime_dependencies.py",
         "Test runtime dependencies",
         "test installed runtime pins, Aqara RSA encryption, and the MQTT client",

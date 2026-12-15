@@ -11,7 +11,10 @@ inputs:
     required: false
     default: "addon"
   paths:
-    description: "Space-separated files/dirs to scan. Empty (default) auto-detects: README.md, plus docs/ when it exists."
+    description: >-
+      Space-separated workspace-relative files or directories. No leading dashes,
+      parent traversal or links outside the workspace. Defaults to README.md
+      and docs/ when present.
     required: false
     default: ""
 
@@ -25,23 +28,25 @@ runs:
         python-version: "3.12"
     - name: Run ha-app-docs-lint
       shell: bash
-      # Inputs are passed through env, never interpolated into the command line, so a
-      # caller wiring `paths`/`profile` from workflow input, matrix data, or PR metadata
-      # cannot inject shell. `paths` is word-split into an argv array (space-separated per
-      # the input contract); paths containing spaces are not supported.
+      # Keep input values out of the shell source and separate paths from options.
       env:
         HADOCS_PROFILE: ${{ inputs.profile }}
         HADOCS_PATHS: ${{ inputs.paths }}
       run: |
         set -euo pipefail
+        cd "${GITHUB_WORKSPACE:?}"
+        if [[ "$HADOCS_PATHS" == *$'\n'* || "$HADOCS_PATHS" == *$'\r'* ]]; then
+          echo "unsafe documentation path: expected a single line" >&2
+          exit 2
+        fi
         if [ -z "${HADOCS_PATHS// /}" ]; then
           # auto: README.md, plus docs/ only when it exists (a repo with no docs/ is fine)
           _paths=(README.md)
-          [ -d docs ] && _paths+=(docs)
+          [[ -L docs || -d docs ]] && _paths+=(docs)
         else
           read -ra _paths <<< "$HADOCS_PATHS"
         fi
         python3 "${GITHUB_ACTION_PATH}/ha_app_docs_lint.py" \
-          --profile "$HADOCS_PROFILE" \
+          --profile="$HADOCS_PROFILE" \
           --rules "${GITHUB_ACTION_PATH}/ha-app-docs-rules.json" \
-          "${_paths[@]}"
+          -- "${_paths[@]}"

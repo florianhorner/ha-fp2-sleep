@@ -17,6 +17,7 @@ The validator requires Python 3.11 or newer.
 | `python3 scripts/validate_repository.py` | Validate the current repository state. Stops at the first failure. | `SleepRadar package validation OK` |
 | `python3 scripts/validate_repository.py --self-test` | Exercise positive fixtures and deliberate mutations that prove validator guards still fail closed. Reports all failures together. | `SleepRadar validator self-test OK` |
 | `python3 tests/test_validate_repository_cli.py` | Test validator CLI behavior, ambient-env isolation, and Conductor setup fallback. | `OK` (on stderr) |
+| `python3 tests/test_ha_app_docs_lint.py` | Check the docs lint action’s option handling, workspace boundaries and default scan. | `OK` (on stderr) |
 | `python3 tests/test_runtime_dependencies.py` | Check installed versions, strict pin guards, Aqara RSA login encryption, and real MQTT packets with an offline socket-pair broker. | `OK` (on stderr) |
 | `python3 scripts/validate_repository.py --help` | Show the command-line interface without running validation. | Usage text |
 
