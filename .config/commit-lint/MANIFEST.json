@@ -7,7 +7,7 @@
     ".config/commit-lint/validate-pr.sh": "19f5430a053885ed756d413b5c4b08ae97c98c1416dcccf992f630a7639e8531",
     ".github/actions/ha-app-docs-lint/action.yml": "7f2df849d950372765f0b9a19257c90562acd4ce3c64deb4595eb9caed15f709",
     ".github/actions/ha-app-docs-lint/ha-app-docs-rules.json": "d0c6509feb61cb89c1e680f3b5607e39743c1b63d7676b9202e49234e8082f44",
-    ".github/actions/ha-app-docs-lint/ha_app_docs_lint.py": "f0ba24d3a65a6bbae730dcf2eb2e8df45a9c06c7f79d085ab7143646a848752a",
+    ".github/actions/ha-app-docs-lint/ha_app_docs_lint.py": "9f2ea9cdde82013e4503ce4fc967cceefb4cf34ac9a8acb9a966c4f2a42e5a4b",
     ".github/workflows/commit-lint.yml": "788358beac9bc3c3959083ed3d1806da33ec0c2846e8137f5ddfc7d0a3f823cc"
   },
   "local_overrides": [

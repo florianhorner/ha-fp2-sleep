@@ -103,6 +103,35 @@ class DocsLintTest(unittest.TestCase):
         self.assertIn("INSTALL_BADGE_REQUIRED", result.stderr)
         self.assertIn("1 changelog(s) skipped", result.stderr)
 
+    def test_only_explicit_changelogs_can_skip_all_docs(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        (docs / "CHANGELOG.md").write_text(BADGE)
+        (self.root / "README.md").unlink()
+        (self.root / "README.md").symlink_to("docs/CHANGELOG.md")
+        for paths in ("", "docs", "README.md", "README.md docs/CHANGELOG.md"):
+            with self.subTest(paths=paths):
+                result = self.lint(paths)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("NO_DOCS", result.stderr)
+        result = self.lint("docs/CHANGELOG.md")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("scanned 0 file(s)", result.stderr)
+
+    def test_directory_scan_does_not_follow_nested_directory_links(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        outside = self.root.parent / "other"
+        outside.mkdir()
+        (outside / "guide.md").write_text("Add-on Store")
+        (docs / "link").symlink_to(outside, target_is_directory=True)
+        for paths in ("docs/link", "docs/link/guide.md"):
+            with self.subTest(paths=paths):
+                self.assert_rejected(paths)
+        result = self.lint()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("scanned 1 file(s)", result.stderr)
+
     def test_ordinary_failures_keep_relative_diagnostics(self):
         (self.root / "README.md").write_text("Add-on Store")
         for paths, profile, expected in (

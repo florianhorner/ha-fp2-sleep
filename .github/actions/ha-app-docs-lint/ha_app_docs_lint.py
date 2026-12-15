@@ -196,17 +196,17 @@ def checked_path(path: Path, root: Path) -> Path:
 
 
 def gather(paths: list[str], root: Path):
-    """Return (scanned, missing, excluded, did_repo_scan).
+    """Return (scanned, missing, excluded, requires_docs).
 
     scanned  = resolved, deduped README/docs markdown files to lint
     missing  = explicit paths that do not exist (fail closed)
-    excluded = count of existing files skipped as CHANGELOG (a no-op, not an error)
-    did_repo_scan = True if any input was a directory or the default set was used
+    excluded = count of existing files skipped as CHANGELOG
+    requires_docs = only explicit changelog files can make an empty scan valid
     """
     scanned: list[Path] = []
     missing: list[str] = []
     excluded = 0
-    did_repo_scan = paths is DEFAULT_PATHS
+    requires_docs = any(not is_changelog(Path(raw)) for raw in paths)
     seen: set[Path] = set()
     for raw in paths:
         path = Path(raw)
@@ -219,7 +219,7 @@ def gather(paths: list[str], root: Path):
             continue
 
         if target.is_dir():
-            did_repo_scan = True
+            requires_docs = True
             candidates = ((p, checked_path(p, root)) for p in sorted(target.rglob("*.md")))
         else:
             candidates = [(path, target)]
@@ -231,7 +231,7 @@ def gather(paths: list[str], root: Path):
             elif resolved not in seen:
                 seen.add(resolved)
                 scanned.append(resolved)
-    return scanned, missing, excluded, did_repo_scan
+    return scanned, missing, excluded, requires_docs
 
 
 def emit(f: Finding, spec_url: str) -> None:
@@ -259,7 +259,7 @@ def main() -> None:
     paths = args.paths if args.paths else DEFAULT_PATHS
     try:
         root = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve(strict=True)
-        scanned, missing, excluded, did_repo_scan = gather(paths, root)
+        scanned, missing, excluded, requires_docs = gather(paths, root)
     except (OSError, RuntimeError, ValueError):
         ap.error("unsafe documentation path: use workspace-relative files or directories")
 
@@ -274,9 +274,9 @@ def main() -> None:
                 raw,
             )
         )
-    # Fail closed: a repo/dir/default scan that found no lintable docs is an error, not a
-    # silent pass. An explicit CHANGELOG-only invocation (excluded>0) is a no-op, not a fail.
-    if not scanned and not missing and excluded == 0 and did_repo_scan:
+    # The action passes default paths as arguments. A README resolving to a
+    # changelog is still a request to lint the README.
+    if requires_docs and not scanned and not missing:
         findings.append(
             Finding(
                 "NO_DOCS",
