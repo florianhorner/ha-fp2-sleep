@@ -55,6 +55,9 @@ jobs:
       - name: Test validator CLI
         run: python3 tests/test_validate_repository_cli.py
 
+      - name: Test docs lint action
+        run: python3 tests/test_ha_app_docs_lint.py
+
       - name: Test runtime dependencies
         run: python3 tests/test_runtime_dependencies.py
 

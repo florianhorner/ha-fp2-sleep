@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -80,9 +81,7 @@ def nonfenced_lines(text: str):
         yield i, raw
 
 
-def scan_phrases(path: Path, rules: dict) -> list[Finding]:
-    if is_changelog(path):
-        return []
+def scan_phrases(path: Path, rules: dict, root: Path) -> list[Finding]:
     compiled = [
         (b, re.compile(b["pattern"], re.I if "i" in b.get("flags", "") else 0))
         for b in rules["banned_phrases"]
@@ -104,7 +103,7 @@ def scan_phrases(path: Path, rules: dict) -> list[Finding]:
                         b["message"],
                         b.get("fix_hint", ""),
                         b.get("spec_anchor", ""),
-                        f"{path}:{lineno}",
+                        f"{path.relative_to(root)}:{lineno}",
                     )
                 )
     return out
@@ -185,42 +184,54 @@ def check_profile_repo(
     return out
 
 
-def gather(paths: list[str]):
-    """Return (scanned, missing, excluded, did_repo_scan).
+def checked_path(path: Path, root: Path) -> Path:
+    """Check both explicit inputs and files discovered during directory scans."""
+    resolved = path.resolve(strict=True)
+    relative = resolved.relative_to(root)
+    if any(part.casefold() == ".git" for part in relative.parts):
+        raise ValueError("Git metadata is outside the documentation scope")
+    if not (resolved.is_file() or resolved.is_dir()):
+        raise ValueError("expected a regular file or directory")
+    return resolved
+
+
+def gather(paths: list[str], root: Path):
+    """Return (scanned, missing, excluded, requires_docs).
 
     scanned  = resolved, deduped README/docs markdown files to lint
     missing  = explicit paths that do not exist (fail closed)
-    excluded = count of existing files skipped as CHANGELOG (a no-op, not an error)
-    did_repo_scan = True if any input was a directory or the default set was used
+    excluded = count of existing files skipped as CHANGELOG
+    requires_docs = only explicit changelog files can make an empty scan valid
     """
     scanned: list[Path] = []
     missing: list[str] = []
     excluded = 0
-    did_repo_scan = paths is DEFAULT_PATHS
-    for raw in paths:
-        p = Path(raw)
-        if p.is_dir():
-            did_repo_scan = True
-            for md in sorted(p.rglob("*.md")):
-                if is_changelog(md):
-                    excluded += 1
-                else:
-                    scanned.append(md)
-        elif p.exists():
-            if is_changelog(p):
-                excluded += 1
-            else:
-                scanned.append(p)
-        else:
-            missing.append(raw)
-    deduped: list[Path] = []
+    requires_docs = any(not is_changelog(Path(raw)) for raw in paths)
     seen: set[Path] = set()
-    for p in scanned:
-        rp = p.resolve()
-        if rp not in seen:
-            seen.add(rp)
-            deduped.append(p)
-    return deduped, missing, excluded, did_repo_scan
+    for raw in paths:
+        path = Path(raw)
+        if not raw or raw.startswith("-") or path.anchor or ".." in path.parts:
+            raise ValueError("expected a workspace-relative path")
+        try:
+            target = checked_path(root / path, root)
+        except FileNotFoundError:
+            missing.append(raw)
+            continue
+
+        if target.is_dir():
+            requires_docs = True
+            candidates = ((p, checked_path(p, root)) for p in sorted(target.rglob("*.md")))
+        else:
+            candidates = [(path, target)]
+        for candidate, resolved in candidates:
+            if resolved.is_dir():
+                continue
+            if is_changelog(candidate) or is_changelog(resolved):
+                excluded += 1
+            elif resolved not in seen:
+                seen.add(resolved)
+                scanned.append(resolved)
+    return scanned, missing, excluded, requires_docs
 
 
 def emit(f: Finding, spec_url: str) -> None:
@@ -235,7 +246,7 @@ def emit(f: Finding, spec_url: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="ha-app-docs-lint")
     ap.add_argument(
-        "paths", nargs="*", help="files/dirs to scan (default: README.md docs)"
+        "paths", nargs="*", help="workspace-relative files/dirs (default: README.md docs)"
     )
     ap.add_argument("--profile", default="addon", help="repo-type profile")
     ap.add_argument("--rules", default=None, help="path to ha-app-docs-rules.json")
@@ -246,7 +257,11 @@ def main() -> None:
     spec_url = rules.get("spec_url", "")
 
     paths = args.paths if args.paths else DEFAULT_PATHS
-    scanned, missing, excluded, did_repo_scan = gather(paths)
+    try:
+        root = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve(strict=True)
+        scanned, missing, excluded, requires_docs = gather(paths, root)
+    except (OSError, RuntimeError, ValueError):
+        ap.error("unsafe documentation path: use workspace-relative files or directories")
 
     findings: list[Finding] = []
     for raw in missing:
@@ -259,9 +274,9 @@ def main() -> None:
                 raw,
             )
         )
-    # Fail closed: a repo/dir/default scan that found no lintable docs is an error, not a
-    # silent pass. An explicit CHANGELOG-only invocation (excluded>0) is a no-op, not a fail.
-    if not scanned and not missing and excluded == 0 and did_repo_scan:
+    # The action passes default paths as arguments. A README resolving to a
+    # changelog is still a request to lint the README.
+    if requires_docs and not scanned and not missing:
         findings.append(
             Finding(
                 "NO_DOCS",
@@ -273,7 +288,7 @@ def main() -> None:
         )
 
     for p in scanned:
-        findings += scan_phrases(p, rules)
+        findings += scan_phrases(p, rules, root)
     if scanned:
         findings += check_profile_repo(scanned, rules, args.profile)
 
