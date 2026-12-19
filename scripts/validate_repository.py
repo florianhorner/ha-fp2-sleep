@@ -775,10 +775,9 @@ def validate_workflow(jobs=None) -> None:
                 f"detection with: {required}"
             )
 
-    # This self-test is the only CI step that proves .gitleaks.toml itself still
-    # detects anything: the "Self-test secret scanner" step scans a temp dir, so
-    # it loads the DEFAULT ruleset and would stay green even if the repo
-    # allowlist were broadened to suppress everything. Require both control directions,
+    # This control exercises .gitleaks.toml on the whole repository. The
+    # separate default scanner check runs in a temporary directory, so it
+    # would still pass with an overly broad repository allowlist. Check both cases,
     # matched against executed command lines rather than by substring:
     # substring matching accepted a step with the whole exclusion control
     # deleted (the bare scan is a substring of the `if` line, and the .gstack
@@ -851,8 +850,11 @@ def validate_workflow(jobs=None) -> None:
             )
 
     scan_run = step_run(security_steps, "Scan current tree for secrets")
-    if "gitleaks dir --no-banner --redact --verbose ." not in scan_run:
-        fail(".github/workflows/ci.yml must scan the current worktree with Gitleaks")
+    if shell_command_lines(scan_run) != [
+        "python3 tests/test_gitleaks_config.py",
+        "gitleaks dir --no-banner --redact --verbose .",
+    ]:
+        fail(".github/workflows/ci.yml must test the poller exceptions and scan the tree")
 
 
 def shell_command_lines(run: str) -> list[str]:
@@ -3916,6 +3918,20 @@ def run_self_test() -> None:
                 )
             ),
         )
+        expect_fail(
+            "workflow skips the poller exception controls",
+            lambda: validate_workflow(
+                workflow_with(
+                    "security",
+                    lambda steps: set_step_run(
+                        steps,
+                        "Scan current tree for secrets",
+                        "# python3 tests/test_gitleaks_config.py\n"
+                        "gitleaks dir --no-banner --redact --verbose .",
+                    ),
+                )
+            ),
+        )
         # The Gitleaks config self-test step must prove BOTH control directions.
         # Dropping just the "exit 1" (the positive-control failure branch) must
         # still be caught, or this step could be weakened to a no-op scan.
@@ -4038,9 +4054,7 @@ def run_self_test() -> None:
                 )
             ),
         )
-        # Same hazard on the whitespace support step, the only other step
-        # matched against comment-stripped command lines. Other content-checked
-        # steps still use raw substring matching — tracked in TODOS.md.
+        # The whitespace step must also reject commented-out commands.
         expect_fail(
             "workflow whitespace check commented out",
             lambda: validate_workflow(

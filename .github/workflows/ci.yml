@@ -129,7 +129,9 @@ jobs:
           gitleaks dir --no-banner --redact .
 
       - name: Scan current tree for secrets
-        run: gitleaks dir --no-banner --redact --verbose .
+        run: |
+          python3 tests/test_gitleaks_config.py
+          gitleaks dir --no-banner --redact --verbose .
 
   docker-build:
     runs-on: ubuntu-latest
